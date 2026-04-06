@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NEXUS-7R // Secure Gateway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0c;
+    --surface: #111115;
+    --border: #1a1a22;
+    --border-active: #2a2a3a;
+    --text-primary: #e8e8ec;
+    --text-secondary: #6a6a7a;
+    --text-dim: #3a3a4a;
+    --accent: #00d4aa;
+    --accent-dim: #00d4aa22;
+    --accent-glow: #00d4aa44;
+    --danger: #ff3b5c;
+    --danger-dim: #ff3b5c22;
+    --warning: #f0a030;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ── Scanline overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* ── Ambient grid ── */
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.3;
+    animation: gridPulse 8s ease-in-out infinite;
+  }
+
+  @keyframes gridPulse {
+    0%, 100% { opacity: 0.2; }
+    50% { opacity: 0.35; }
+  }
+
+  /* ── Corner decorations ── */
+  .corner {
+    position: fixed;
+    width: 40px;
+    height: 40px;
+    z-index: 10;
+  }
+  .corner::before, .corner::after {
+    content: '';
+    position: absolute;
+    background: var(--accent);
+    opacity: 0.4;
+  }
+  .corner-tl { top: 16px; left: 16px; }
+  .corner-tl::before { width: 20px; height: 1px; top: 0; left: 0; }
+  .corner-tl::after { width: 1px; height: 20px; top: 0; left: 0; }
+  .corner-tr { top: 16px; right: 16px; }
+  .corner-tr::before { width: 20px; height: 1px; top: 0; right: 0; }
+  .corner-tr::after { width: 1px; height: 20px; top: 0; right: 0; }
+  .corner-bl { bottom: 16px; left: 16px; }
+  .corner-bl::before { width: 20px; height: 1px; bottom: 0; left: 0; }
+  .corner-bl::after { width: 1px; height: 20px; bottom: 0; left: 0; }
+  .corner-br { bottom: 16px; right: 16px; }
+  .corner-br::before { width: 20px; height: 1px; bottom: 0; right: 0; }
+  .corner-br::after { width: 1px; height: 20px; bottom: 0; right: 0; }
+
+  /* ── Main container ── */
+  .container {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 20px;
+  }
+
+  /* ── Header ── */
+  .header {
+    text-align: center;
+    margin-bottom: 40px;
+    animation: fadeInDown 0.8s ease-out;
+  }
+
+  .device-id {
+    font-size: 11px;
+    letter-spacing: 6px;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+
+  .logo {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 8px;
+    color: var(--text-primary);
+    position: relative;
+    display: inline-block;
+  }
+
+  .logo::after {
+    content: '';
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+  }
+
+  .subtitle {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--text-secondary);
+    margin-top: 20px;
+    text-transform: uppercase;
+  }
+
+  /* ── Status bar ── */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 32px;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    animation: fadeIn 1s ease-out 0.3s both;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 8px var(--accent); }
+    50% { opacity: 0.5; box-shadow: 0 0 4px var(--accent); }
+  }
+
+  /* ── Auth card ── */
+  .auth-card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 32px 28px;
+    position: relative;
+    animation: fadeInUp 0.6s ease-out 0.2s both;
+  }
+
+  .auth-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.6;
+  }
+
+  .card-header {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--text-secondary);
+    margin-bottom: 24px;
+    text-transform: uppercase;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .card-header .session-id {
+    color: var(--text-dim);
+    font-size: 9px;
+  }
+
+  /* ── Input field ── */
+  .input-group {
+    margin-bottom: 24px;
+  }
+
+  .input-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .code-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 16px;
+    letter-spacing: 4px;
+    padding: 14px 16px;
+    outline: none;
+    transition: all 0.3s ease;
+    -webkit-appearance: none;
+    border-radius: 0;
+  }
+
+  .code-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-dim), inset 0 0 20px var(--accent-dim);
+  }
+
+  .code-input::placeholder {
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    font-size: 12px;
+  }
+
+  /* ── Buttons ── */
+  .btn-group {
+    display: flex;
+    gap: 12px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 13px 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-authorize {
+    background: var(--accent-dim);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .btn-authorize:hover, .btn-authorize:active {
+    background: var(--accent);
+    color: var(--bg);
+    box-shadow: 0 0 30px var(--accent-glow);
+  }
+
+  .btn-terminate {
+    background: transparent;
+    color: var(--text-secondary);
+    border-color: var(--border);
+  }
+
+  .btn-terminate:hover, .btn-terminate:active {
+    background: var(--danger-dim);
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+
+  /* ── Crypto ticker ── */
+  .crypto-line {
+    margin-top: 20px;
+    font-size: 8px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-align: center;
+    animation: fadeIn 1s ease-out 0.6s both;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  /* ── Footer telemetry ── */
+  .telemetry {
+    margin-top: 40px;
+    text-align: center;
+    animation: fadeIn 1s ease-out 0.8s both;
+  }
+
+  .telemetry-text {
+    font-size: 8px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    line-height: 2;
+  }
+
+  /* ── RESULT SCREENS ── */
+  .result-screen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 20px;
+    position: relative;
+    z-index: 10;
+  }
+
+  /* ── Access Granted ── */
+  .granted-icon {
+    width: 80px;
+    height: 80px;
+    border: 2px solid var(--accent);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 32px;
+    animation: iconReveal 0.6s ease-out;
+  }
+
+  .granted-icon::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border: 1px solid var(--accent-dim);
+    animation: iconPulse 2s ease-in-out infinite;
+  }
+
+  .checkmark {
+    width: 32px;
+    height: 32px;
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: none;
+    stroke-dasharray: 50;
+    stroke-dashoffset: 50;
+    animation: drawCheck 0.5s ease-out 0.3s forwards;
+  }
+
+  @keyframes drawCheck {
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes iconReveal {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes iconPulse {
+    0%, 100% { opacity: 0.3; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(1.05); }
+  }
+
+  .granted-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 6px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    text-shadow: 0 0 20px var(--accent-glow);
+  }
+
+  .granted-sub {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--text-secondary);
+    margin-bottom: 40px;
+  }
+
+  .granted-details {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    line-height: 2.2;
+    text-align: center;
+  }
+
+  /* ── Access Denied ── */
+  .denied-icon {
+    width: 80px;
+    height: 80px;
+    border: 2px solid var(--danger);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 32px;
+    animation: iconReveal 0.6s ease-out, shake 0.4s ease-out 0.2s;
+  }
+
+  .denied-icon::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border: 1px solid var(--danger-dim);
+  }
+
+  .x-mark {
+    width: 28px;
+    height: 28px;
+    stroke: var(--danger);
+    stroke-width: 2;
+    fill: none;
+  }
+
+  .x-line1, .x-line2 {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+  }
+
+  .x-line1 { animation: drawX 0.3s ease-out 0.3s forwards; }
+  .x-line2 { animation: drawX 0.3s ease-out 0.5s forwards; }
+
+  @keyframes drawX {
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-8px); }
+    50% { transform: translateX(8px); }
+    75% { transform: translateX(-4px); }
+  }
+
+  .denied-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 6px;
+    color: var(--danger);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .denied-sub {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+
+  .denied-warning {
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--danger);
+    opacity: 0.6;
+    margin-bottom: 40px;
+  }
+
+  .btn-close-session {
+    padding: 13px 40px;
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-close-session:hover {
+    border-color: var(--text-secondary);
+    color: var(--text-primary);
+  }
+
+  /* ── Loading state ── */
+  .loading-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    z-index: 100;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-top-color: var(--accent);
+    animation: spin 1s linear infinite;
+    margin-bottom: 24px;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .loading-text {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--text-secondary);
+    animation: loadingBlink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes loadingBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Animations ── */
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes fadeInDown {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Glitch effect on title ── */
+  .glitch {
+    animation: glitch 4s ease-in-out infinite;
+  }
+
+  @keyframes glitch {
+    0%, 95%, 100% { text-shadow: none; }
+    96% { text-shadow: -2px 0 var(--accent), 2px 0 var(--danger); }
+    97% { text-shadow: 2px 0 var(--accent), -2px 0 var(--danger); }
+    98% { text-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+<div class="corner corner-tl"></div>
+<div class="corner corner-tr"></div>
+<div class="corner corner-bl"></div>
+<div class="corner corner-br"></div>
+
+<!-- ═══ LOGIN SCREEN ═══ -->
+<div class="container" id="loginScreen">
+  <div class="header">
+    <div class="device-id">Secure Device // Active</div>
+    <div class="logo glitch">NEXUS-7R</div>
+    <div class="subtitle">Authorization Gateway v4.2.1</div>
+  </div>
+
+  <div class="status-bar">
+    <div class="status-dot"></div>
+    <span>ENCRYPTED CHANNEL ACTIVE</span>
+  </div>
+
+  <div class="auth-card">
+    <div class="card-header">
+      <span>Identity Verification</span>
+      <span class="session-id" id="sessionId">SES-000000</span>
+    </div>
+
+    <div class="input-group">
+      <label class="input-label">Authorization Codex</label>
+      <input
+        type="password"
+        class="code-input"
+        id="codeInput"
+        placeholder="Enter codex..."
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+      >
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-terminate" id="btnTerminate" onclick="handleTerminate()">
+        Terminate
+      </button>
+      <button class="btn btn-authorize" id="btnAuthorize" onclick="handleAuthorize()">
+        Authorize
+      </button>
+    </div>
+
+    <div class="crypto-line" id="cryptoLine">
+      AES-256-GCM // RSA-4096 // HMAC-SHA512 // TLS 1.3 ENFORCED
+    </div>
+  </div>
+
+  <div class="telemetry">
+    <div class="telemetry-text">
+      <div id="telemetryTime">UTC 00:00:00</div>
+      <div>NEXUS-7R // PROTOCOL ACTIVE</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ LOADING SCREEN ═══ -->
+<div class="loading-overlay" id="loadingScreen">
+  <div class="loading-spinner"></div>
+  <div class="loading-text" id="loadingText">VERIFYING CODEX</div>
+</div>
+
+<!-- ═══ ACCESS GRANTED ═══ -->
+<div class="result-screen" id="grantedScreen">
+  <div class="granted-icon">
+    <svg class="checkmark" viewBox="0 0 32 32">
+      <polyline points="8,16 14,22 24,10" />
+    </svg>
+  </div>
+  <div class="granted-title">Access Granted</div>
+  <div class="granted-sub">CODEX VERIFIED SUCCESSFULLY</div>
+  <div class="granted-details">
+    <div>CLEARANCE LEVEL: OMEGA-7</div>
+    <div>SESSION EXPIRES: <span id="expiryTime">00:00</span></div>
+    <div>ENCRYPTION: ACTIVE</div>
+    <div style="margin-top: 16px; color: var(--accent); opacity: 0.5;">SECURE CHANNEL ESTABLISHED</div>
+  </div>
+  <button class="btn-close-session" style="margin-top: 40px;" onclick="resetToLogin()">
+    Close Session
+  </button>
+</div>
+
+<!-- ═══ ACCESS DENIED ═══ -->
+<div class="result-screen" id="deniedScreen">
+  <div class="denied-icon">
+    <svg class="x-mark" viewBox="0 0 28 28">
+      <line class="x-line1" x1="6" y1="6" x2="22" y2="22" />
+      <line class="x-line2" x1="22" y1="6" x2="6" y2="22" />
+    </svg>
+  </div>
+  <div class="denied-title">Session Terminated</div>
+  <div class="denied-sub">UNAUTHORIZED ACCESS ATTEMPT</div>
+  <div class="denied-warning">INCIDENT LOGGED // NODE <span id="incidentNode">0x0000</span></div>
+  <button class="btn-close-session" onclick="resetToLogin()">
+    New Session
+  </button>
+</div>
+
+<script>
+  // ── Config ──
+  const AUTH_CODE = 'CIAJ860324LK7';
+
+  // ── Session ID generator ──
+  function generateSessionId() {
+    const chars = 'ABCDEF0123456789';
+    let id = 'SES-';
+    for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+    return id;
+  }
+
+  function generateNodeId() {
+    return '0x' + Math.random().toString(16).substr(2, 8).toUpperCase();
+  }
+
+  // ── Init ──
+  document.getElementById('sessionId').textContent = generateSessionId();
+
+  // Update telemetry clock
+  function updateClock() {
+    const now = new Date();
+    const utc = now.toUTCString().split(' ')[4];
+    document.getElementById('telemetryTime').textContent = `UTC ${utc}`;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // ── Expiry time (30 min from now) ──
+  function getExpiryTime() {
+    const d = new Date(Date.now() + 30 * 60000);
+    return d.toUTCString().split(' ')[4] + ' UTC';
+  }
+
+  // ── Screen transitions ──
+  function showScreen(screenId) {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('loadingScreen').style.display = 'none';
+    document.getElementById('grantedScreen').style.display = 'none';
+    document.getElementById('deniedScreen').style.display = 'none';
+
+    const screen = document.getElementById(screenId);
+    screen.style.display = 'flex';
+  }
+
+  // ── Loading sequence ──
+  function showLoading(texts, callback) {
+    showScreen('loadingScreen');
+    const loadingText = document.getElementById('loadingText');
+    let i = 0;
+
+    function nextText() {
+      if (i < texts.length) {
+        loadingText.textContent = texts[i];
+        i++;
+        setTimeout(nextText, 600 + Math.random() * 400);
+      } else {
+        setTimeout(callback, 300);
+      }
+    }
+    nextText();
+  }
+
+  // ── Authorize ──
+  function handleAuthorize() {
+    const input = document.getElementById('codeInput').value.trim();
+
+    if (!input) {
+      const inputEl = document.getElementById('codeInput');
+      inputEl.style.borderColor = 'var(--warning)';
+      setTimeout(() => inputEl.style.borderColor = 'var(--border)', 1000);
+      return;
+    }
+
+    const loadingSteps = [
+      'VERIFYING CODEX',
+      'DECRYPTING PAYLOAD',
+      'VALIDATING CLEARANCE',
+      'ESTABLISHING CHANNEL'
+    ];
+
+    if (input === AUTH_CODE) {
+      showLoading(loadingSteps, () => {
+        document.getElementById('expiryTime').textContent = getExpiryTime();
+        showScreen('grantedScreen');
+      });
+    } else {
+      showLoading(['VERIFYING CODEX', 'CROSS-REFERENCING', 'AUTHORIZATION FAILED'], () => {
+        document.getElementById('incidentNode').textContent = generateNodeId();
+        showScreen('deniedScreen');
+      });
+    }
+  }
+
+  // ── Terminate ──
+  function handleTerminate() {
+    showLoading(['TERMINATING SESSION', 'PURGING CACHE', 'SESSION CLOSED'], () => {
+      document.getElementById('incidentNode').textContent = generateNodeId();
+      showScreen('deniedScreen');
+    });
+  }
+
+  // ── Reset ──
+  function resetToLogin() {
+    document.getElementById('codeInput').value = '';
+    document.getElementById('sessionId').textContent = generateSessionId();
+    showScreen('loginScreen');
+  }
+
+  // ── Enter key ──
+  document.getElementById('codeInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') handleAuthorize();
+  });
+
+  // ── Crypto line animation ──
+  const cryptoTexts = [
+    'AES-256-GCM // RSA-4096 // HMAC-SHA512 // TLS 1.3 ENFORCED',
+    'QUANTUM-SAFE KEY EXCHANGE // LATTICE-BASED ENCRYPTION ACTIVE',
+    'ZERO-KNOWLEDGE PROOF // HOMOMORPHIC LAYER ENABLED',
+    'POST-QUANTUM CRYSTALS-KYBER // DILITHIUM SIGNATURES ACTIVE',
+    'CHACHA20-POLY1305 // X25519 KEY AGREEMENT // HKDF-SHA384',
+  ];
+  let cryptoIdx = 0;
+  setInterval(() => {
+    cryptoIdx = (cryptoIdx + 1) % cryptoTexts.length;
+    const el = document.getElementById('cryptoLine');
+    el.style.opacity = '0';
+    setTimeout(() => {
+      el.textContent = cryptoTexts[cryptoIdx];
+      el.style.opacity = '1';
+    }, 300);
+  }, 5000);
+</script>
+
+</body>
+</html>
